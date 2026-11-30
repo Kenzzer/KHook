@@ -31,11 +31,17 @@ using namespace KHook::Asm;
 #ifdef _WIN32
 // Save everything pertaining to Windows x86_64 callconv
 static const x86_64_Reg reg[] = { rcx, rdx, r8, r9 }; // 32 bytes so 16 bytes aligned
+// If RBX, RBP, RDI, RSI, R12-15 (callee saved regs)
+// are ever used, a recall postcleanup must be implemented in KHook
+// static const x86_Reg callee_saved_reg[] = { };
 // Save XMM0-XMM5
 static const x8664FloatReg float_reg[] = { xmm0, xmm1, xmm2, xmm3 }; // Each register is 16 bytes
 #else
 // Save everything pertaining to Linux x86_64 callconv
 static const x86_64_Reg reg[] = { rdi, rsi, rdx, rcx, r8, r9 }; // 48 bytes (so 16 bytes aligned)
+// If RBP, RBX, R12-15 (callee saved regs)
+// are ever used, a recall postcleanup must be implemented in KHook
+// static const x86_Reg callee_saved_reg[] = { };
 // Save XMM0-XMM7
 static const x8664FloatReg float_reg[] = { xmm0, xmm1, xmm2, xmm3, xmm4, xmm5, xmm6, xmm7 }; // Each register is 16 bytes
 #endif
@@ -52,7 +58,19 @@ static_assert((float_reg_count * 16) % 16 == 0);
 #define FUNCTION_ATTRIBUTE_SUFFIX
 #endif
 
-static const x86_Reg reg[] = { eax, eax, eax, ecx, edx, ebx, esi, edi };
+#ifdef _WIN32
+// Callconvs (ignoring syscall) on linux use the following registers
+static const x86_Reg reg[] = { eax, edx, ecx, eax };
+// If EBX, ESI, EDI, EBP, ESP (callee saved regs)
+// are ever used, a recall postcleanup must be implemented in KHook
+// static const x86_Reg callee_saved_reg[] = { };
+#else
+// Callconvs (ignoring syscall) on linux use the following registers
+static const x86_Reg reg[] = { eax, edx, ecx, eax };
+// If EBX, ESI, EDI, EBP, ESP (callee saved regs)
+// are ever used, a recall postcleanup must be implemented in KHook
+// static const x86_Reg callee_saved_reg[] = { };
+#endif
 static constexpr auto reg_count = std::size(reg);
 static_assert((reg_count * 4) % 16 == 0);
 #endif
