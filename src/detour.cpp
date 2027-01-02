@@ -1723,20 +1723,19 @@ HookID_t __Setup__Hook(
 		globals().hooks_detour_mutex.unlock_shared();
 		globals().hooks_detour_mutex.lock();
 
-		auto insert = globals().hooks_detour.insert_or_assign(unique_identifier, std::make_unique<DetourCapsule>(stack_size));
-		if (insert.second) {
+		// Look again, another thread may have added the detour while no lock was held
+		if (globals().hooks_detour.find(unique_identifier) == globals().hooks_detour.end()) {
+			auto insert = globals().hooks_detour.emplace(unique_identifier, std::make_unique<DetourCapsule>(stack_size));
 			auto detour = insert.first->second.get();
 			// Hook setup failed, so early abort...
 			if ((detour->*setup_hook)(std::forward<Args>(args)...) == false) {
 				globals().hooks_detour.erase(unique_identifier);
-				insert.second = false;
+				globals().hooks_detour_mutex.unlock();
+				return INVALID_HOOK;
 			}
 		}
 		globals().hooks_detour_mutex.unlock();
 
-		if (!insert.second) {
-			return INVALID_HOOK;
-		}
 		// If we've just inserted that new detour
 		// Sync insert the hook as well
 		async = false;

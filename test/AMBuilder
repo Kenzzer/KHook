@@ -33,6 +33,7 @@ for compiler in TestRunner.all_targets:
     'test_virtuals.cpp',
     'test_virtual_hook.cpp',
     'test_ranges.cpp',
+    'test_concurrency.cpp',
     'test_hook_removal.cpp'
   ]
 
