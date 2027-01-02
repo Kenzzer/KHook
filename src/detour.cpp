@@ -1501,16 +1501,16 @@ bool DetourCapsule::InsertHook(HookID_t id, const DetourCapsule::InsertHookDetai
 	} else {
 		// Okay iterate through the list and add it in the middle
 		LinkedList* curr = _start_callbacks;
-		while (curr && curr->fn_make_post == 0 && curr->next) {
+		while (curr && curr->fn_make_post == 0) {
 			curr = curr->next;
 		}
-		_callbacks[id] = std::make_unique<LinkedList>((curr) ? curr->prev : nullptr, curr);
+		_callbacks[id] = std::make_unique<LinkedList>((curr) ? curr->prev : _end_callbacks, curr);
 		auto inserted = _callbacks[id].get();
 		if (curr == _start_callbacks) {
-			if (_end_callbacks == nullptr) {
-				_end_callbacks = inserted;
-			}
 			_start_callbacks = inserted;
+		}
+		if (curr == nullptr) {
+			_end_callbacks = inserted;
 		}
 	}
 	auto inserted = _callbacks[id].get();

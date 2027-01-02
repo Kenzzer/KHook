@@ -705,3 +705,149 @@ TEST_F(VirtualHookTests, HookIsAllowedInsideSetObjectValue) {
     bool result = target->IsAllowed(obj);
     EXPECT_TRUE(result) << "IsAllowed should return true (original value)";
 }
+
+class MixedVirtualHookTests: public ::testing::Test {
+  protected:
+    class MixedTarget {
+      public:
+        virtual void Run() {
+            std::cout << "MixedTarget::Run()" << std::endl;
+        }
+    };
+
+    using RunNoopHook = NoopMemberHookTemplate<void>;
+
+    // Prints the name that was passed as the hook context
+    class NamedHook {
+      public:
+        NOINLINE void Pre() {
+            Print("Pre");
+        }
+
+        NOINLINE void Post() {
+            Print("Post");
+        }
+
+      private:
+        static void Print(const char* type) {
+            std::cout << type << "(" << (const char*)KHook::GetContextPtr()
+                      << ")" << std::endl;
+            KHook::SaveReturnValue(
+                KHook::Action::Ignore,
+                nullptr,
+                0,
+                nullptr,
+                nullptr,
+                false
+            );
+        }
+    };
+
+    void SetUp() override {
+        target = new MixedTarget();
+    }
+
+    void TearDown() override {
+        for (auto hookId : hookIds) {
+            KHook::RemoveHook(hookId, false);
+        }
+        EXPECT_EQ(CallTarget(), "MixedTarget::Run()\n")
+            << "No callbacks should be called after hook removal";
+        delete target;
+    }
+
+    void AddHook(const char* name, bool pre, bool post) {
+        auto hookId = KHook::SetupVirtualHook(
+            *(void***)(target),
+            KHook::GetVtableIndex(&MixedTarget::Run),
+            (void*)name,
+            nullptr,
+            pre ? KHook::ExtractMFP(&NamedHook::Pre) : nullptr,
+            post ? KHook::ExtractMFP(&NamedHook::Post) : nullptr,
+            KHook::ExtractMFP(&RunNoopHook::MakeReturn),
+            KHook::ExtractMFP(&RunNoopHook::CallOriginal),
+            0,
+            false
+        );
+        ASSERT_NE(hookId, KHook::INVALID_HOOK) << "Hook setup should succeed";
+        hookIds.push_back(hookId);
+    }
+
+    std::string CallTarget() {
+        testing::internal::CaptureStdout();
+        target->Run();
+        return testing::internal::GetCapturedStdout();
+    }
+
+    MixedTarget* target = nullptr;
+    std::vector<KHook::HookID_t> hookIds;
+};
+
+TEST_F(MixedVirtualHookTests, PreOnlyThenPrePost) {
+    AddHook("A", true, false);
+    AddHook("B", true, true);
+
+    EXPECT_EQ(
+        CallTarget(),
+        "Pre(A)\n"
+        "Pre(B)\n"
+        "CallOriginal()\n"
+        "MixedTarget::Run()\n"
+        "Post(B)\n"
+        "MakeReturn()\n"
+    );
+}
+
+TEST_F(MixedVirtualHookTests, SeveralPreOnlyThenPrePost) {
+    AddHook("A", true, false);
+    AddHook("B", true, false);
+    AddHook("C", true, true);
+
+    EXPECT_EQ(
+        CallTarget(),
+        "Pre(B)\n"
+        "Pre(A)\n"
+        "Pre(C)\n"
+        "CallOriginal()\n"
+        "MixedTarget::Run()\n"
+        "Post(C)\n"
+        "MakeReturn()\n"
+    );
+}
+
+TEST_F(MixedVirtualHookTests, PrePostThenPreOnly) {
+    AddHook("A", true, true);
+    AddHook("B", true, false);
+
+    EXPECT_EQ(
+        CallTarget(),
+        "Pre(B)\n"
+        "Pre(A)\n"
+        "CallOriginal()\n"
+        "MixedTarget::Run()\n"
+        "Post(A)\n"
+        "MakeReturn()\n"
+    );
+}
+
+TEST_F(MixedVirtualHookTests, AllHookTypes) {
+    AddHook("A", true, false);
+    AddHook("B", true, true);
+    AddHook("C", false, true);
+    AddHook("D", true, true);
+    AddHook("E", true, false);
+
+    EXPECT_EQ(
+        CallTarget(),
+        "Pre(E)\n"
+        "Pre(A)\n"
+        "Pre(D)\n"
+        "Pre(B)\n"
+        "CallOriginal()\n"
+        "MixedTarget::Run()\n"
+        "Post(C)\n"
+        "Post(B)\n"
+        "Post(D)\n"
+        "MakeReturn()\n"
+    );
+}
